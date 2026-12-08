@@ -1,25 +1,34 @@
 import React, { useState } from 'react';
 import { Check, Copy, ExternalLink, Send, Trash2 } from 'lucide-react';
 import { STICKER_OPTIONS } from '../data/companionData';
-import { CurhatEntry, StickerId, TwinExpression } from '../types';
+import { CurhatEntry, InteraksiRow, InteraksiTopik, StickerId, TwinExpression } from '../types';
+import { ReplyBubbleList } from './ReplyBubbleList';
 
 interface CurhatRoomProps {
   entries: CurhatEntry[];
+  interaksiRows: InteraksiRow[];
   onAddEntry: (entry: CurhatEntry) => void;
   onDeleteEntry: (id: string) => void;
+  onSubmitInteraksi: (
+    topik: InteraksiTopik,
+    pertanyaan: string,
+    pesanTeman: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   onTwinReact: (expression: TwinExpression, message: string) => void;
 }
 
 export const CurhatRoom: React.FC<CurhatRoomProps> = ({
   entries,
+  interaksiRows,
   onAddEntry,
   onDeleteEntry,
+  onSubmitInteraksi,
   onTwinReact,
 }) => {
   const [selectedSticker, setSelectedSticker] = useState<StickerId>('kangen-mabar');
   const [message, setMessage] = useState('');
-  const [copied, setCopied] = useState(false);
-  const [savedNotice, setSavedNotice] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   const activeStickerObj =
     STICKER_OPTIONS.find((s) => s.id === selectedSticker) ?? STICKER_OPTIONS[0];
@@ -45,7 +54,10 @@ export const CurhatRoom: React.FC<CurhatRoomProps> = ({
 
   const handleSendToMe = async () => {
     const trimmed = message.trim();
-    if (!trimmed) return;
+    if (!trimmed || isSubmitting) return;
+
+    setIsSubmitting(true);
+    setStatusNotice(null);
 
     const entry: CurhatEntry = {
       id: `curhat-${Date.now()}`,
@@ -60,47 +72,42 @@ export const CurhatRoom: React.FC<CurhatRoomProps> = ({
       }),
     };
     onAddEntry(entry);
+
+    const res = await onSubmitInteraksi(
+      'Curhat',
+      `Mood / Stiker: ${activeStickerObj.label}`,
+      trimmed
+    );
 
     try {
       await navigator.clipboard.writeText(formatShareText());
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2600);
     } catch {
-      setSavedNotice(true);
-      setTimeout(() => setSavedNotice(false), 2600);
+      // ignore clipboard errors
     }
 
-    onTwinReact(
-      'tos',
-      'Mantap! Pesannya udah disalin & disimpan. Tinggal paste ke chat WhatsApp atau kirim langsung lewat tombol sebelah ya!'
-    );
-    setMessage('');
-  };
+    setIsSubmitting(false);
 
-  const handleSaveOnly = () => {
-    const trimmed = message.trim();
-    if (!trimmed) return;
-    const entry: CurhatEntry = {
-      id: `curhat-${Date.now()}`,
-      sticker: selectedSticker,
-      message: trimmed,
-      createdAt: new Date().toLocaleDateString('id-ID', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-    };
-    onAddEntry(entry);
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2500);
-    onTwinReact('happy', 'Sip! Catatanmu udah tersimpan rapi di browser ini.');
-    setMessage('');
+    if (res.ok) {
+      setStatusNotice('Terkirim langsung ke ruang obrolan kita! Nanti balasanku bakal muncul otomatis di bawah.');
+      onTwinReact(
+        'tos',
+        'Sip! Curhatanmu udah masuk ke kotak obrolan kita secara real-time. Tunggu balasanku ya!'
+      );
+      setMessage('');
+    } else {
+      setStatusNotice(res.error ?? 'Tersimpan di catatan lokal browsermu.');
+      onTwinReact(
+        'happy',
+        'Pesanmu udah tersimpan di sini & disalin. Kamu juga bisa langsung kirim lewat WhatsApp!'
+      );
+      setMessage('');
+    }
   };
 
   const encodedText = encodeURIComponent(formatShareText());
   const whatsappUrl = `https://wa.me/6287842818825?text=${encodedText}`;
+
+  const curhatRows = interaksiRows.filter((r) => r.topik === 'Curhat');
 
   return (
     <section aria-labelledby="curhat-heading" className="space-y-6">
@@ -112,7 +119,7 @@ export const CurhatRoom: React.FC<CurhatRoomProps> = ({
           Tumpahin unek-unekmu di sini
         </h2>
         <p className="text-sm sm:text-[15px] text-[#5C4F48] mt-1.5 leading-relaxed">
-          Mau protes karena aku ngilang, cerita kabar terbaru, atau sekadar say hi—pilih stiker reaksimu lalu tulis bebas!
+          Kirim langsung ke dalam aplikasi supaya bisa aku baca dan balas secara real-time, atau langsung lewat WhatsApp!
         </p>
       </div>
 
@@ -161,12 +168,12 @@ export const CurhatRoom: React.FC<CurhatRoomProps> = ({
         <div className="flex flex-wrap items-center gap-2.5 pt-1">
           <button
             type="button"
-            disabled={!message.trim()}
-            onClick={handleSendToMe}
+            disabled={!message.trim() || isSubmitting}
+            onClick={() => void handleSendToMe()}
             className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#D96B6B] hover:bg-[#C75A5A] disabled:opacity-45 disabled:cursor-not-allowed text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-            <span>{copied ? 'Tersalin ke Clipboard!' : 'Kirim ke Aku'}</span>
+            {isSubmitting ? <Copy className="w-4 h-4" /> : <Send className="w-4 h-4" />}
+            <span>{isSubmitting ? 'Mengirim...' : 'Kirim ke Aku'}</span>
           </button>
 
           <a
@@ -181,65 +188,65 @@ export const CurhatRoom: React.FC<CurhatRoomProps> = ({
             <span>Kirim ke WhatsApp Aku</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </a>
-
-          <button
-            type="button"
-            disabled={!message.trim()}
-            onClick={handleSaveOnly}
-            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#F2EBE1] hover:bg-[#E8DDD0] disabled:opacity-45 disabled:cursor-not-allowed text-[#2E2622] text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <Send className="w-4 h-4" />
-            <span>Simpan Lokal</span>
-          </button>
         </div>
 
         <p className="text-xs text-[#8A7B73]">
-          Tombol &ldquo;Kirim ke WhatsApp Aku&rdquo; langsung mengarah ke chat WhatsApp +62 878-4281-8825 dengan pesanmu terisi otomatis.
+          Tombol &ldquo;Kirim ke Aku&rdquo; mengirim pesanmu ke kotak obrolan dua arah di bawah, sedangkan &ldquo;Kirim ke WhatsApp Aku&rdquo; mengarah langsung ke +62 878-4281-8825.
         </p>
 
-        {(copied || savedNotice) && (
-          <p className="text-xs font-medium text-[#456B57]">
-            {copied
-              ? 'Pesan berhasil disalin! Tinggal paste ke chat WhatsApp (+62 878-4281-8825) atau klik tombol di atas.'
-              : 'Pesanmu tersimpan aman di browser ini.'}
+        {statusNotice && (
+          <p className="text-xs font-medium text-[#456B57] inline-flex items-center gap-1.5">
+            <Check className="w-3.5 h-3.5 shrink-0" />
+            <span>{statusNotice}</span>
           </p>
         )}
       </div>
 
-      {/* Saved Local Notes */}
+      {/* Real-Time Two-Way Curhat History */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="font-display text-lg font-semibold text-[#2E2622]">
-            Catatan Tersimpanmu
+            Riwayat Curhat &amp; Balasan
           </h3>
           <span className="text-xs text-[#8A7B73] tabular-nums">
-            {entries.length} catatan
+            {curhatRows.length} kiriman
           </span>
         </div>
 
-        {entries.length === 0 ? (
-          <div className="bg-[#FFFDF9] border border-dashed border-[#DFD5C7] rounded-2xl p-6 text-center">
-            <p className="text-sm text-[#786A62]">
-              Belum ada catatan. Tulis aja unek-unek atau kabarmu di atas, nanti otomatis tersimpan rapi di perangkatmu.
-            </p>
+        <ReplyBubbleList
+          rows={curhatRows}
+          emptyMessage="Belum ada curhatan yang dikirim ke ruang dua arah ini. Coba tulis satu pesan lalu klik Kirim ke Aku!"
+          showTopicLabel={false}
+        />
+      </div>
+
+      {/* Local Backup Notes if any */}
+      {entries.length > 0 && curhatRows.length === 0 && (
+        <div className="space-y-3 pt-2">
+          <div className="flex items-center justify-between">
+            <h3 className="font-display text-base font-semibold text-[#5C4F48]">
+              Catatan Lokal Perangkat
+            </h3>
+            <span className="text-xs text-[#8A7B73] tabular-nums">
+              {entries.length} catatan
+            </span>
           </div>
-        ) : (
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {entries.map((entry) => {
               const stickerLabel =
                 STICKER_OPTIONS.find((s) => s.id === entry.sticker)?.label ?? entry.sticker;
               return (
                 <article
                   key={entry.id}
-                  className="bg-[#FFFDF9] border border-[#E6DDD0] rounded-2xl p-4 sm:p-5 flex items-start justify-between gap-4"
+                  className="bg-[#FFFDF9] border border-[#E6DDD0] rounded-2xl p-4 flex items-start justify-between gap-4"
                 >
-                  <div className="space-y-1.5 min-w-0">
+                  <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[#8A7B73]">
                       <span className="font-semibold text-[#B55252]">{stickerLabel}</span>
                       <span aria-hidden="true">·</span>
                       <span>{entry.createdAt}</span>
                     </div>
-                    <p className="text-sm sm:text-[15px] text-[#2E2622] whitespace-pre-wrap leading-relaxed break-words">
+                    <p className="text-sm text-[#2E2622] whitespace-pre-wrap leading-relaxed break-words">
                       {entry.message}
                     </p>
                   </div>
@@ -247,7 +254,7 @@ export const CurhatRoom: React.FC<CurhatRoomProps> = ({
                     type="button"
                     onClick={() => onDeleteEntry(entry.id)}
                     aria-label="Hapus catatan"
-                    className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#9A8C84] hover:text-[#B55252] hover:bg-[#FAF6F0] transition-colors cursor-pointer shrink-0"
+                    className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#9A8C84] hover:text-[#B55252] cursor-pointer shrink-0"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -255,8 +262,8 @@ export const CurhatRoom: React.FC<CurhatRoomProps> = ({
               );
             })}
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </section>
   );
 };

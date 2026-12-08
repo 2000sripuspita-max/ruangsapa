@@ -4,18 +4,23 @@ import { TwinMascot } from './TwinMascot';
 
 interface WelcomeDoorProps {
   onEnter: () => void;
+  onBrandTap?: () => void;
 }
 
-export const WelcomeDoor: React.FC<WelcomeDoorProps> = ({ onEnter }) => {
+export const WelcomeDoor: React.FC<WelcomeDoorProps> = ({ onEnter, onBrandTap }) => {
   const [letterOpened, setLetterOpened] = useState(false);
 
   return (
     <main className="min-h-screen bg-[#FAF6F0] text-[#2E2622] flex items-center justify-center px-4 py-10 sm:px-6">
       <div className="w-full max-w-2xl bg-[#FFFDF9] border border-[#E6DDD0] rounded-3xl p-6 sm:p-10 shadow-sm">
         <div className="flex flex-col items-center text-center">
-          <p className="text-xs font-medium tracking-wide text-[#8A7B73] mb-3">
+          <button
+            type="button"
+            onClick={onBrandTap}
+            className="text-xs font-medium tracking-wide text-[#8A7B73] mb-3 cursor-pointer select-none"
+          >
             Ketuk Pintu Dulu · RuangSapa
-          </p>
+          </button>
 
           <TwinMascot
             expression={letterOpened ? 'happy' : 'shy-letter'}

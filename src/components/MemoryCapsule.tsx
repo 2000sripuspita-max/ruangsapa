@@ -1,14 +1,27 @@
 import React, { useState } from 'react';
-import { Trash2 } from 'lucide-react';
-import { NostalgiaEntry, TwinExpression, WishlistEntry } from '../types';
+import { Check, Trash2 } from 'lucide-react';
+import {
+  InteraksiRow,
+  InteraksiTopik,
+  NostalgiaEntry,
+  TwinExpression,
+  WishlistEntry,
+} from '../types';
+import { ReplyBubbleList } from './ReplyBubbleList';
 
 interface MemoryCapsuleProps {
   memories: NostalgiaEntry[];
+  wishes: WishlistEntry[];
+  interaksiRows: InteraksiRow[];
   onAddMemory: (memory: NostalgiaEntry) => void;
   onDeleteMemory: (id: string) => void;
-  wishes: WishlistEntry[];
   onAddWish: (wish: WishlistEntry) => void;
   onDeleteWish: (id: string) => void;
+  onSubmitInteraksi: (
+    topik: InteraksiTopik,
+    pertanyaan: string,
+    pesanTeman: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   onTwinReact: (expression: TwinExpression, message: string) => void;
 }
 
@@ -28,11 +41,13 @@ const WISHLIST_IDEAS = [
 
 export const MemoryCapsule: React.FC<MemoryCapsuleProps> = ({
   memories,
+  wishes,
+  interaksiRows,
   onAddMemory,
   onDeleteMemory,
-  wishes,
   onAddWish,
   onDeleteWish,
+  onSubmitInteraksi,
   onTwinReact,
 }) => {
   const [memTitle, setMemTitle] = useState('');
@@ -40,6 +55,8 @@ export const MemoryCapsule: React.FC<MemoryCapsuleProps> = ({
 
   const [wishText, setWishText] = useState('');
   const [wishCategory, setWishCategory] = useState(WISHLIST_TYPES[0]);
+  const [isSendingWish, setIsSendingWish] = useState(false);
+  const [wishFeedback, setWishFeedback] = useState<string | null>(null);
 
   const handleCreateMemory = (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,12 +77,17 @@ export const MemoryCapsule: React.FC<MemoryCapsuleProps> = ({
     onTwinReact('happy', `Wih "${created.title}"! Seru banget sih momen itu, makasih udah ngingetin!`);
   };
 
-  const handleCreateWish = (e: React.FormEvent) => {
+  const handleCreateWish = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!wishText.trim()) return;
+    const trimmed = wishText.trim();
+    if (!trimmed || isSendingWish) return;
+
+    setIsSendingWish(true);
+    setWishFeedback(null);
+
     const created: WishlistEntry = {
       id: `wish-${Date.now()}`,
-      text: wishText.trim(),
+      text: trimmed,
       category: wishCategory,
       createdAt: new Date().toLocaleDateString('id-ID', {
         day: 'numeric',
@@ -74,9 +96,26 @@ export const MemoryCapsule: React.FC<MemoryCapsuleProps> = ({
       }),
     };
     onAddWish(created);
+
+    const res = await onSubmitInteraksi(
+      'Wishlist',
+      `Wishlist (${wishCategory})`,
+      trimmed
+    );
+
+    setIsSendingWish(false);
     setWishText('');
-    onTwinReact('tos', `Wishlist "${created.category}" dicatat! Yuk jangan cuma jadi wacana ya!`);
+
+    if (res.ok) {
+      setWishFeedback('Wishlist terkirim ke ruang obrolan kita! Tunggu tanggapanku ya.');
+      onTwinReact('tos', `Wishlist "${created.category}" udah masuk! Yuk jangan cuma jadi wacana!`);
+    } else {
+      setWishFeedback(res.error ?? 'Wishlist tersimpan di browser ini.');
+      onTwinReact('tos', `Wishlist "${created.category}" dicatat! Yuk wujudin bareng!`);
+    }
   };
+
+  const wishlistRows = interaksiRows.filter((r) => r.topik === 'Wishlist');
 
   return (
     <section aria-labelledby="nostalgia-heading" className="space-y-8">
@@ -88,7 +127,7 @@ export const MemoryCapsule: React.FC<MemoryCapsuleProps> = ({
           Momen berkesan &amp; rencana seru ke depan
         </h2>
         <p className="text-sm sm:text-[15px] text-[#5C4F48] mt-1.5 leading-relaxed">
-          Karena tiap pertemanan punya ceritanya masing-masing, isi sendiri momen paling berkesan menurutmu dan wishlist seru kita nanti!
+          Tulis momen paling berkesan menurutmu dan tambahkan Wishlist supaya langsung masuk ke obrolan kita dan bisa aku balas!
         </p>
       </div>
 
@@ -103,7 +142,6 @@ export const MemoryCapsule: React.FC<MemoryCapsuleProps> = ({
           </p>
         </div>
 
-        {/* Quick Inspiration Chips */}
         <div className="flex flex-wrap items-center gap-2">
           {MEMORY_IDEAS.map((idea) => (
             <button
@@ -202,7 +240,7 @@ export const MemoryCapsule: React.FC<MemoryCapsuleProps> = ({
             Wishlist Kita
           </h3>
           <p className="text-sm text-[#5C4F48] mt-1">
-            Tulis rencana seru ke depannya—mau mabar, nonton bareng online, atau ketemuan kalau ada kesempatan!
+            Setiap wishlist yang kamu tambahin langsung terkirim ke kotak obrolan kita biar bisa aku tanggapin!
           </p>
         </div>
 
@@ -219,7 +257,7 @@ export const MemoryCapsule: React.FC<MemoryCapsuleProps> = ({
           ))}
         </div>
 
-        <form onSubmit={handleCreateWish} className="space-y-3">
+        <form onSubmit={(e) => void handleCreateWish(e)} className="space-y-3">
           <div className="flex flex-wrap gap-1.5">
             {WISHLIST_TYPES.map((type) => (
               <button
@@ -247,21 +285,42 @@ export const MemoryCapsule: React.FC<MemoryCapsuleProps> = ({
             />
             <button
               type="submit"
-              disabled={!wishText.trim()}
+              disabled={!wishText.trim() || isSendingWish}
               className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#688F7A] hover:bg-[#577B68] disabled:opacity-45 disabled:cursor-not-allowed text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              Tambah Wishlist
+              {isSendingWish ? 'Mengirim...' : 'Kirim Wishlist'}
             </button>
           </div>
         </form>
 
-        <div className="divide-y divide-[#EFE7DB]">
-          {wishes.length === 0 ? (
-            <p className="text-sm text-[#8A7B73] py-3">
-              Wishlist masih kosong. Tambahin satu rencana biar nggak cuma jadi wacana!
-            </p>
-          ) : (
-            wishes.map((wish) => (
+        {wishFeedback && (
+          <p className="text-xs font-medium text-[#456B57] inline-flex items-center gap-1.5">
+            <Check className="w-3.5 h-3.5 shrink-0" />
+            <span>{wishFeedback}</span>
+          </p>
+        )}
+
+        {/* Two-way Wishlist & Replies */}
+        <div className="pt-2 space-y-3">
+          <div className="flex items-center justify-between">
+            <h4 className="font-display text-base font-semibold text-[#2E2622]">
+              Wishlist Terkirim &amp; Balasan
+            </h4>
+            <span className="text-xs text-[#8A7B73] tabular-nums">
+              {wishlistRows.length} wishlist
+            </span>
+          </div>
+          <ReplyBubbleList
+            rows={wishlistRows}
+            emptyMessage="Belum ada wishlist yang dikirim. Tambahin satu rencana di atas yuk!"
+            showTopicLabel={false}
+          />
+        </div>
+
+        {/* Local fallback list if offline/pre-Supabase */}
+        {wishes.length > 0 && wishlistRows.length === 0 && (
+          <div className="divide-y divide-[#EFE7DB] pt-2">
+            {wishes.map((wish) => (
               <div
                 key={wish.id}
                 className="py-3 flex items-start justify-between gap-3"
@@ -285,9 +344,9 @@ export const MemoryCapsule: React.FC<MemoryCapsuleProps> = ({
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
-            ))
-          )}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );

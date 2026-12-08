@@ -84,10 +84,26 @@
   animation: gentleSway 3.6s ease-in-out infinite;
 }
 
+@keyframes fadeInSlide {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeInSlide 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-cozy-float,
   .animate-float-up,
-  .animate-gentle-sway {
+  .animate-gentle-sway,
+  .animate-fade-in {
     animation: none !important;
   }
   html {

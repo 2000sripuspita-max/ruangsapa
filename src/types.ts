@@ -2,10 +2,29 @@ export type FeatureTabId =
   | 'curhat'
   | 'deeptalk'
   | 'nostalgia'
+  | 'obrolan'
   | 'apresiasi'
   | 'temenin'
   | 'musik'
   | 'pengingat';
+
+export interface FriendSession {
+  namaTeman: string;
+  roomCode: string;
+}
+
+export type InteraksiTopik = 'Curhat' | 'Deep Talk' | 'Wishlist';
+
+export interface InteraksiRow {
+  id: string;
+  created_at?: string;
+  room_code: string;
+  nama_teman: string;
+  topik: InteraksiTopik;
+  pertanyaan: string;
+  pesan_teman: string;
+  balasan_aku: string | null;
+}
 
 export type TwinExpression =
   | 'shy-letter'
